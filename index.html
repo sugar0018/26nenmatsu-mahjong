@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>年末麻雀 得点分析ダッシュボード</title>
+  <meta name="description" content="年末麻雀大会（全8回戦・24半荘・12名・4チーム）の個人成績、各種指標ランキング、チーム推移、全対局ログ、座順・対戦相性を確認できるデータ分析サイト" />
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("theme");
+        if (saved === "dark" || (!saved && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches)) {
+          document.documentElement.classList.add("dark");
+        } else if (saved === "light") {
+          document.documentElement.classList.add("light");
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body class="antialiased">
+  <div id="app" class="min-w-0 max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-5">
+    <!-- Header -->
+    <header class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between pb-4 border-b border-[var(--border)]">
+      <div class="space-y-1 min-w-0">
+        <div class="flex flex-wrap items-center gap-2">
+          <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-[var(--foreground)]">年末麻雀 得点分析</h1>
+          <span class="text-xs px-2 py-0.5 rounded-full bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--card-border)]">全8回戦・24半荘</span>
+        </div>
+        <p class="text-xs text-[var(--muted-foreground)]">
+          12名・4チーム対抗戦（25,000点持ち・30,000点返し・ウマ10-30・オカ+200）／選手名クリックで個人詳細を表示
+        </p>
+      </div>
+
+      <!-- Global Controls -->
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="inline-flex rounded-lg border border-[var(--border)] bg-[var(--card)] p-0.5 text-xs" role="group" aria-label="スコア表記切替">
+          <button id="unit-excel" type="button" class="px-2.5 py-1.5 rounded-md font-medium transition-colors">
+            表そのまま (100点単位)
+          </button>
+          <button id="unit-pt" type="button" class="px-2.5 py-1.5 rounded-md font-medium transition-colors">
+            pt・実点数表記
+          </button>
+        </div>
+        <select id="quick-player-select" aria-label="選手詳細を開く"
+          class="text-xs px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]">
+          <option value="">選手詳細を見る...</option>
+        </select>
+        <button id="theme-toggle" type="button" aria-label="ライト・ダーク表示切替"
+          class="text-xs px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--secondary)] transition-colors">
+          ダーク
+        </button>
+      </div>
+    </header>
+
+    <!-- Tabs -->
+    <nav class="flex items-center gap-1 sm:gap-2 overflow-x-auto whitespace-nowrap border-b border-[var(--border)] pb-px" role="tablist" aria-label="分析ビュー切替">
+      <button class="tab-btn px-3 sm:px-4 py-2 text-sm text-[var(--muted-foreground)] hover:text-[var(--foreground)]" role="tab" data-tab="overview" aria-selected="true" id="tab-overview">総合サマリー</button>
+      <button class="tab-btn px-3 sm:px-4 py-2 text-sm text-[var(--muted-foreground)] hover:text-[var(--foreground)]" role="tab" data-tab="players" aria-selected="false" id="tab-players">個人成績</button>
+      <button class="tab-btn px-3 sm:px-4 py-2 text-sm text-[var(--muted-foreground)] hover:text-[var(--foreground)]" role="tab" data-tab="rankings" aria-selected="false" id="tab-rankings">指標ランキング</button>
+      <button class="tab-btn px-3 sm:px-4 py-2 text-sm text-[var(--muted-foreground)] hover:text-[var(--foreground)]" role="tab" data-tab="teams" aria-selected="false" id="tab-teams">チーム戦</button>
+      <button class="tab-btn px-3 sm:px-4 py-2 text-sm text-[var(--muted-foreground)] hover:text-[var(--foreground)]" role="tab" data-tab="matches" aria-selected="false" id="tab-matches">全対局ログ</button>
+      <button class="tab-btn px-3 sm:px-4 py-2 text-sm text-[var(--muted-foreground)] hover:text-[var(--foreground)]" role="tab" data-tab="analytics" aria-selected="false" id="tab-analytics">座順・相性分析</button>
+    </nav>
+
+    <!-- Main View Container -->
+    <main id="main-content" class="space-y-5 min-w-0"></main>
+
+    <!-- Footer -->
+    <footer class="pt-4 border-t border-[var(--card-border)] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs text-[var(--muted-foreground)]">
+      <div>データ出典: 年末麻雀_得点表.xlsx（計算表シート 全24半荘・検算一致確認済み）</div>
+      <div>※ 素点合計=1000（100,000点）、合計点総和=0 のゼロサム検算を全卓クリア</div>
+    </footer>
+  </div>
+
+  <!-- Player Detail Modal -->
+  <div id="player-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-2 sm:p-4 modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-player-title">
+    <div class="surface-card w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
+      <div class="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 border-b border-[var(--border)] bg-[var(--card)]">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <h2 id="modal-player-title" class="text-lg font-bold truncate"></h2>
+          <span id="modal-player-team" class="text-xs px-2 py-0.5 rounded-full font-medium"></span>
+          <span id="modal-player-rank" class="text-xs px-2 py-0.5 rounded-full bg-[var(--secondary)] text-[var(--secondary-foreground)] font-medium"></span>
+        </div>
+        <button id="modal-close-btn" type="button" aria-label="閉じる"
+          class="px-2.5 py-1 rounded-md text-xs font-medium border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--secondary)]">
+          閉じる ✕
+        </button>
+      </div>
+      <div id="modal-player-body" class="p-4 sm:p-5 overflow-y-auto space-y-5"></div>
+    </div>
+  </div>
+
+  <!-- Floating Tooltip for SVG Charts -->
+  <div id="chart-tooltip" class="fixed z-40 hidden rounded-lg px-3 py-2 text-xs tooltip-box max-w-xs"></div>
+
+  <script src="./app.js" defer></script>
+</body>
+</html>

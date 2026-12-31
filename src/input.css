@@ -1,0 +1,202 @@
+@import "tailwindcss";
+@source "../index.html";
+@source "../app.js";
+
+:root {
+  --background: #f6f5f0;
+  --content: #efede6;
+  --card: #ffffff;
+  --sidebar: #f2f0e8;
+  --border: #dcd8cc;
+  --card-border: #e7e4da;
+  --foreground: #1a211e;
+  --muted-foreground: #5c6661;
+  --placeholder: #8a948f;
+  --primary: #146c52;
+  --primary-foreground: #ffffff;
+  --secondary: #e6ece9;
+  --secondary-foreground: #1c322a;
+  --accent: #d97706;
+  --link: #0f6e54;
+  --success: #15803d;
+  --warning: #b45309;
+  --error: #c81e1e;
+  --chart-1: #0d7a5f;
+  --chart-2: #2563eb;
+  --chart-3: #d97706;
+  --chart-4: #dc2626;
+  --chart-5: #0891b2;
+  --chart-6: #65a30d;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  html:not(.light) {
+    --background: #101514;
+    --content: #161d1b;
+    --card: #1c2422;
+    --sidebar: #141a18;
+    --border: #2e3a36;
+    --card-border: #25302d;
+    --foreground: #edf2ef;
+    --muted-foreground: #9aa8a2;
+    --placeholder: #6b7973;
+    --primary: #2bb686;
+    --primary-foreground: #091712;
+    --secondary: #24302c;
+    --secondary-foreground: #d8e6df;
+    --accent: #f59e0b;
+    --link: #34d399;
+    --success: #34d399;
+    --warning: #fbbf24;
+    --error: #f87171;
+    --chart-1: #34d399;
+    --chart-2: #60a5fa;
+    --chart-3: #fbbf24;
+    --chart-4: #f87171;
+    --chart-5: #22d3ee;
+    --chart-6: #a3e635;
+    color-scheme: dark;
+  }
+}
+
+html.dark {
+  --background: #101514;
+  --content: #161d1b;
+  --card: #1c2422;
+  --sidebar: #141a18;
+  --border: #2e3a36;
+  --card-border: #25302d;
+  --foreground: #edf2ef;
+  --muted-foreground: #9aa8a2;
+  --placeholder: #6b7973;
+  --primary: #2bb686;
+  --primary-foreground: #091712;
+  --secondary: #24302c;
+  --secondary-foreground: #d8e6df;
+  --accent: #f59e0b;
+  --link: #34d399;
+  --success: #34d399;
+  --warning: #fbbf24;
+  --error: #f87171;
+  --chart-1: #34d399;
+  --chart-2: #60a5fa;
+  --chart-3: #fbbf24;
+  --chart-4: #f87171;
+  --chart-5: #22d3ee;
+  --chart-6: #a3e635;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  background-color: var(--background);
+  color: var(--foreground);
+  font-family: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP", system-ui, -apple-system, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  margin: 0;
+  padding: 0;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.tab-btn {
+  position: relative;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.tab-btn[aria-selected="true"] {
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.tab-btn[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  background-color: var(--primary);
+  border-radius: 2px 2px 0 0;
+}
+
+.surface-card {
+  background-color: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+.subtle-box {
+  background-color: var(--content);
+  border: 1px solid var(--card-border);
+  border-radius: 0.5rem;
+}
+
+.player-link {
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.player-link:hover {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.score-pos {
+  color: var(--success);
+}
+
+.score-neg {
+  color: var(--error);
+}
+
+.score-zero {
+  color: var(--muted-foreground);
+}
+
+.th-sort {
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.th-sort:hover {
+  color: var(--foreground);
+}
+
+.tooltip-box {
+  background-color: var(--card);
+  border: 1px solid var(--border);
+  color: var(--foreground);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  pointer-events: none;
+}
+
+.modal-backdrop {
+  background-color: rgba(0, 0, 0, 0.52);
+  backdrop-filter: blur(2px);
+}
+
+/* Custom compact scrollbar */
+::-webkit-scrollbar {
+  height: 6px;
+  width: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 9999px;
+}
