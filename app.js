@@ -254,6 +254,11 @@
     rankingsFocusId: "total",
     rankingsCardShowAll: false,
     rankingsTeamFilter: "all",
+    matrixPreset: "offenseDefense", // 'offenseDefense' | 'momentum' | 'volatility' | 'rankRaw' | 'custom'
+    matrixCustomX: "total",
+    matrixCustomY: "avgRaw",
+    matrixTeamFilter: "all",
+    matrixHighlightPlayer: null,
     matchesRoundFilter: "all",
     matchesPlayerFilter: "all",
     matchesTableFilter: "all",
@@ -665,9 +670,12 @@
 
       <!-- Tournament Topics / Special Records -->
       <section class="surface-card p-4 sm:p-5 space-y-3">
-        <div class="flex items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
           <h2 class="text-base font-bold">大会トピックス・記録集</h2>
-          <button type="button" data-jump-tab="rankings" class="text-xs text-[var(--link)] hover:underline">全20指標のランキングを見る →</button>
+          <div class="flex flex-wrap items-center gap-3 text-xs">
+            <button type="button" data-jump-tab="matrix" class="text-[var(--link)] hover:underline">立ち位置マトリクス →</button>
+            <button type="button" data-jump-tab="rankings" class="text-[var(--link)] hover:underline">全20指標のランキング →</button>
+          </div>
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
           <div class="subtle-box p-3 space-y-1">
@@ -1312,6 +1320,732 @@
         </div>
       </section>
     `;
+  }
+
+  // ==================== TAB 2.7: POSITIONING MATRIX ====================
+  const MEAN_STD_DEV = DATA.players.reduce((s, p) => s + p.scoreStdDev, 0) / DATA.players.length;
+
+  const MATRIX_AXES = {
+    avoidLastRate: {
+      id: "avoidLastRate",
+      label: "ラス回避率（4着回避）",
+      shortLabel: "ラス回避率",
+      invert: false,
+      ref: 75,
+      refLabel: "75%",
+      min: 40,
+      max: 108,
+      getValue: p => p.avoidLastRate,
+      format: v => v.toFixed(1) + "%",
+      tickFormat: v => Math.round(v) + "%"
+    },
+    topRate: {
+      id: "topRate",
+      label: "トップ率（1着率）",
+      shortLabel: "トップ率",
+      invert: false,
+      ref: 25,
+      refLabel: "25%",
+      min: -6,
+      max: 58,
+      getValue: p => p.topRate,
+      format: v => v.toFixed(1) + "%",
+      tickFormat: v => Math.round(v) + "%"
+    },
+    rentaiRate: {
+      id: "rentaiRate",
+      label: "連対率（1・2着率）",
+      shortLabel: "連対率",
+      invert: false,
+      ref: 50,
+      refLabel: "50%",
+      min: 0,
+      max: 88,
+      getValue: p => p.rentaiRate,
+      format: v => v.toFixed(1) + "%",
+      tickFormat: v => Math.round(v) + "%"
+    },
+    firstHalfTotal: {
+      id: "firstHalfTotal",
+      label: "前半戦スコア（1〜4回戦）",
+      shortLabel: "前半戦",
+      invert: false,
+      ref: 0,
+      refLabel: "0",
+      getValue: p => p.firstHalfTotal,
+      format: v => fmtScore(v, true),
+      tickFormat: v => fmtScore(Math.round(v), true)
+    },
+    secondHalfTotal: {
+      id: "secondHalfTotal",
+      label: "後半戦スコア（5〜8回戦）",
+      shortLabel: "後半戦",
+      invert: false,
+      ref: 0,
+      refLabel: "0",
+      getValue: p => p.secondHalfTotal,
+      format: v => fmtScore(v, true),
+      tickFormat: v => fmtScore(Math.round(v), true)
+    },
+    total: {
+      id: "total",
+      label: "総合合計点",
+      shortLabel: "総合点",
+      invert: false,
+      ref: 0,
+      refLabel: "0",
+      getValue: p => p.total,
+      format: v => fmtScore(v, true),
+      tickFormat: v => fmtScore(Math.round(v), true)
+    },
+    scoreStdDev: {
+      id: "scoreStdDev",
+      label: "スコア標準偏差（荒波度）",
+      shortLabel: "荒波度",
+      invert: false,
+      ref: MEAN_STD_DEV,
+      refLabel: "平均",
+      min: 100,
+      max: 580,
+      getValue: p => p.scoreStdDev,
+      format: v => "±" + fmtScoreAvg(v, false),
+      tickFormat: v => fmtScore(Math.round(v), false)
+    },
+    avgRank: {
+      id: "avgRank",
+      label: "平均着順（右／上ほど上位）",
+      shortLabel: "平均着順",
+      invert: true,
+      ref: 2.5,
+      refLabel: "2.50",
+      min: 1.65,
+      max: 3.60,
+      getValue: p => p.avgRank,
+      format: v => v.toFixed(3),
+      tickFormat: v => v.toFixed(2)
+    },
+    avgRaw: {
+      id: "avgRaw",
+      label: "平均素点",
+      shortLabel: "平均素点",
+      invert: false,
+      ref: 250,
+      refLabel: "原点",
+      min: 120,
+      max: 400,
+      getValue: p => p.avgRaw,
+      format: v => fmtRawAvg(v),
+      tickFormat: v => fmtRaw(Math.round(v))
+    },
+    maxRaw: {
+      id: "maxRaw",
+      label: "最高半荘 素点",
+      shortLabel: "最高素点",
+      invert: false,
+      ref: 400,
+      refLabel: "400",
+      min: 180,
+      max: 690,
+      getValue: p => p.maxRaw,
+      format: v => fmtRaw(v),
+      tickFormat: v => fmtRaw(Math.round(v))
+    }
+  };
+
+  const MATRIX_PRESETS = [
+    {
+      id: "offenseDefense",
+      label: "攻守バランス",
+      title: "攻守バランス（ラス回避率 × トップ率）",
+      desc: "右に行くほどラス回避が高く守備力◎、上に行くほどトップ率が高く攻撃力◎。基準線: ラス回避75%超（4着1回以下）・トップ率25%超（1着3回以上）。",
+      x: "avoidLastRate",
+      y: "topRate",
+      strictX: true,
+      strictY: true,
+      quads: {
+        tl: { title: "攻撃特化・爆発型", desc: "トップ率高・ラスもやや多め", tone: "warning" },
+        tr: { title: "王者・完全バランス型", desc: "トップ率・ラス回避ともに高水準", tone: "success" },
+        bl: { title: "苦戦・立て直し待ち", desc: "トップ不足・ラス回避が課題", tone: "error" },
+        br: { title: "守備重視・堅実型", desc: "ラス回避◎・決め手が出れば飛躍", tone: "info" }
+      }
+    },
+    {
+      id: "momentum",
+      label: "前半 × 後半",
+      title: "前半 × 後半 推移（1〜4回戦 × 5〜8回戦）",
+      desc: "右に行くほど前半戦好調、上に行くほど後半戦好調。基準線はどちらも収支 0。",
+      x: "firstHalfTotal",
+      y: "secondHalfTotal",
+      quads: {
+        tl: { title: "後半大捲り・逆転型", desc: "前半ビハインドから後半で急浮上", tone: "success" },
+        tr: { title: "通期安定・強者ゾーン", desc: "前半・後半ともプラス維持", tone: "success" },
+        bl: { title: "通期苦戦ゾーン", desc: "前半・後半ともマイナス推移", tone: "error" },
+        br: { title: "前半リード・後半失速型", desc: "貯金を作ったが終盤に苦戦", tone: "warning" }
+      }
+    },
+    {
+      id: "volatility",
+      label: "総合点 × 荒波度",
+      title: "総合合計点 × 荒波度（スコア標準偏差）",
+      desc: "右に行くほど総合点が高く、上に行くほど半荘ごとの振れ幅（標準偏差）が大きい。基準線: 総合0／全体平均標準偏差。",
+      x: "total",
+      y: "scoreStdDev",
+      quads: {
+        tl: { title: "乱高下・波乱型", desc: "振れ幅が大きく大勝と大敗が混在", tone: "warning" },
+        tr: { title: "ハイリターン爆発型", desc: "高ボラティリティをプラス側に昇華", tone: "success" },
+        bl: { title: "低ボラ苦戦型", desc: "大きな爆発なくジリ貧傾向", tone: "error" },
+        br: { title: "堅実プラス型", desc: "振れを抑えて安定的に加点", tone: "info" }
+      }
+    },
+    {
+      id: "rankRaw",
+      label: "平均着順 × 平均素点",
+      title: "平均着順 × 平均素点",
+      desc: "右に行くほど平均着順が良く（軸反転）、上に行くほど素点が高い。基準線: 着順2.50／原点250（25,000点）。",
+      x: "avgRank",
+      y: "avgRaw",
+      quads: {
+        tl: { title: "一撃火力・素点型", desc: "着順の割に素点を稼ぐ傾向", tone: "warning" },
+        tr: { title: "高火力エリート型", desc: "順位・素点ともトップクラス", tone: "success" },
+        bl: { title: "苦戦・守勢ゾーン", desc: "順位・素点とも平均を下回る", tone: "error" },
+        br: { title: "小場・立ち回り型", desc: "着順をまとめて粘り強く戦う", tone: "info" }
+      }
+    }
+  ];
+
+  function getPlayerArchetype(p) {
+    if (p.total > 0 && p.firstHalfTotal < 0 && p.secondHalfTotal > 1000) {
+      return { label: "後半大捲り・爆発型", tone: "success" };
+    }
+    if (p.avoidLastRate === 100) {
+      return { label: "完全ラス回避・鉄壁型", tone: "success" };
+    }
+    if (p.total > 0 && p.topRate >= 37.5 && p.avoidLastRate >= 87.5) {
+      return { label: "王者・完全バランス型", tone: "success" };
+    }
+    if (p.firstHalfTotal > 500 && p.secondHalfTotal < -500) {
+      return { label: "前半先行・乱高下型", tone: "warning" };
+    }
+    if (p.ranks[0] === 0 && p.avoidLastRate >= 87.5) {
+      return { label: "守備重視・堅実型", tone: "info" };
+    }
+    if (p.scoreStdDev >= 420) {
+      return { label: "ハイボラ・波乱型", tone: "warning" };
+    }
+    if (p.ranks[0] === 0 && p.scoreStdDev < 250) {
+      return { label: "低ボラ・苦戦型", tone: "error" };
+    }
+    if (p.total < -1000) {
+      return { label: "苦戦・巻き返し待ち", tone: "error" };
+    }
+    return { label: "中堅・バランス型", tone: "muted" };
+  }
+
+  function toneBadgeStyle(tone) {
+    if (tone === "success") return "background-color: color-mix(in srgb, var(--success) 15%, transparent); color: var(--success); border-color: color-mix(in srgb, var(--success) 35%, transparent);";
+    if (tone === "warning") return "background-color: color-mix(in srgb, var(--warning) 16%, transparent); color: var(--warning); border-color: color-mix(in srgb, var(--warning) 35%, transparent);";
+    if (tone === "error") return "background-color: color-mix(in srgb, var(--error) 14%, transparent); color: var(--error); border-color: color-mix(in srgb, var(--error) 35%, transparent);";
+    if (tone === "info") return "background-color: color-mix(in srgb, var(--chart-2) 15%, transparent); color: var(--chart-2); border-color: color-mix(in srgb, var(--chart-2) 35%, transparent);";
+    return "background-color: var(--content); color: var(--muted-foreground); border-color: var(--card-border);";
+  }
+
+  function renderToneBadge(label, tone) {
+    return `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border whitespace-nowrap" style="${toneBadgeStyle(tone)}">${esc(label)}</span>`;
+  }
+
+  function getActiveMatrixConfig() {
+    if (state.matrixPreset === "custom") {
+      const xAxis = MATRIX_AXES[state.matrixCustomX] || MATRIX_AXES.total;
+      const yAxis = MATRIX_AXES[state.matrixCustomY] || MATRIX_AXES.avgRaw;
+      return {
+        id: "custom",
+        title: `${xAxis.shortLabel} × ${yAxis.shortLabel}（カスタム軸）`,
+        desc: `X軸: ${xAxis.label} ／ Y軸: ${yAxis.label}。基準線はそれぞれの目安値です。`,
+        xAxis,
+        yAxis,
+        strictX: false,
+        strictY: false,
+        quads: {
+          tl: { title: `${xAxis.shortLabel}低・${yAxis.shortLabel}高`, desc: `${yAxis.shortLabel}が基準以上のゾーン`, tone: "warning" },
+          tr: { title: `${xAxis.shortLabel}高・${yAxis.shortLabel}高`, desc: "両指標とも基準以上の好調ゾーン", tone: "success" },
+          bl: { title: `${xAxis.shortLabel}低・${yAxis.shortLabel}低`, desc: "両指標とも基準未満のゾーン", tone: "error" },
+          br: { title: `${xAxis.shortLabel}高・${yAxis.shortLabel}低`, desc: `${xAxis.shortLabel}が基準以上のゾーン`, tone: "info" }
+        }
+      };
+    }
+    const preset = MATRIX_PRESETS.find(p => p.id === state.matrixPreset) || MATRIX_PRESETS[0];
+    return {
+      ...preset,
+      xAxis: MATRIX_AXES[preset.x],
+      yAxis: MATRIX_AXES[preset.y]
+    };
+  }
+
+  let activeMatrixTooltipData = null;
+
+  function renderMatrix() {
+    const cfg = getActiveMatrixConfig();
+    const { xAxis, yAxis } = cfg;
+
+    // Axis domains (ensure reference line sits nicely inside plot)
+    const xVals = DATA.players.map(p => xAxis.getValue(p));
+    const yVals = DATA.players.map(p => yAxis.getValue(p));
+
+    function calcDomain(vals, axis) {
+      if (typeof axis.min === "number" && typeof axis.max === "number") {
+        return { min: axis.min, max: axis.max };
+      }
+      let minV = Math.min(...vals, axis.ref);
+      let maxV = Math.max(...vals, axis.ref);
+      if (minV === maxV) { minV -= 10; maxV += 10; }
+      const pad = (maxV - minV) * 0.14;
+      return { min: minV - pad, max: maxV + pad };
+    }
+
+    const domX = calcDomain(xVals, xAxis);
+    const domY = calcDomain(yVals, yAxis);
+
+    const W = 760;
+    const H = 460;
+    const pad = { top: 38, right: 34, bottom: 52, left: 74 };
+    const innerW = W - pad.left - pad.right;
+    const innerH = H - pad.top - pad.bottom;
+
+    const toX = v => {
+      const ratio = (v - domX.min) / (domX.max - domX.min);
+      return pad.left + (xAxis.invert ? (1 - ratio) : ratio) * innerW;
+    };
+    const toY = v => {
+      const ratio = (v - domY.min) / (domY.max - domY.min);
+      return pad.top + (yAxis.invert ? ratio : (1 - ratio)) * innerH;
+    };
+
+    const rx = Math.max(pad.left, Math.min(W - pad.right, toX(xAxis.ref)));
+    const ry = Math.max(pad.top, Math.min(H - pad.bottom, toY(yAxis.ref)));
+
+    // Classify each player into one of 4 quadrants
+    const quadPlayers = { tl: [], tr: [], bl: [], br: [] };
+    const playerQuadMap = {};
+
+    const nodes = DATA.players.map(p => {
+      const xv = xAxis.getValue(p);
+      const yv = yAxis.getValue(p);
+      const isRight = xAxis.invert
+        ? (cfg.strictX ? xv < xAxis.ref : xv <= xAxis.ref)
+        : (cfg.strictX ? xv > xAxis.ref : xv >= xAxis.ref);
+      const isTop = yAxis.invert
+        ? (cfg.strictY ? yv < yAxis.ref : yv <= yAxis.ref)
+        : (cfg.strictY ? yv > yAxis.ref : yv >= yAxis.ref);
+      const qKey = isTop ? (isRight ? "tr" : "tl") : (isRight ? "br" : "bl");
+      quadPlayers[qKey].push(p);
+      playerQuadMap[p.name] = qKey;
+      return {
+        player: p,
+        xv,
+        yv,
+        qKey,
+        baseX: toX(xv),
+        baseY: toY(yv),
+        cx: toX(xv),
+        cy: toY(yv)
+      };
+    });
+
+    // Jitter overlapping circles in screen space (threshold 8px)
+    const used = new Array(nodes.length).fill(false);
+    for (let i = 0; i < nodes.length; i++) {
+      if (used[i]) continue;
+      const cluster = [nodes[i]];
+      used[i] = true;
+      for (let j = i + 1; j < nodes.length; j++) {
+        if (used[j]) continue;
+        const dx = nodes[j].baseX - nodes[i].baseX;
+        const dy = nodes[j].baseY - nodes[i].baseY;
+        if (Math.hypot(dx, dy) < 8) {
+          cluster.push(nodes[j]);
+          used[j] = true;
+        }
+      }
+      if (cluster.length > 1) {
+        if (cluster.length === 2) {
+          cluster[0].cx = cluster[0].baseX - 11;
+          cluster[1].cx = cluster[1].baseX + 11;
+        } else {
+          const r = 13;
+          cluster.forEach((n, idx) => {
+            const ang = (idx / cluster.length) * Math.PI * 2 - Math.PI / 2;
+            n.cx = n.baseX + Math.cos(ang) * r;
+            n.cy = n.baseY + Math.sin(ang) * r;
+          });
+        }
+      }
+    }
+
+    // Clamp circles inside plot bounds
+    nodes.forEach(n => {
+      n.cx = Math.max(pad.left + 12, Math.min(W - pad.right - 12, n.cx));
+      n.cy = Math.max(pad.top + 12, Math.min(H - pad.bottom - 12, n.cy));
+    });
+
+    // Deterministic label placement with vertical collision avoidance (12 iterations)
+    const labels = nodes.map(n => {
+      const flipLeft = n.cx > W - pad.right - 74;
+      const lx = flipLeft ? n.cx - 12 : n.cx + 12;
+      const ly = n.cy + 4;
+      const estW = Math.max(28, n.player.name.length * 8 + 6);
+      return {
+        node: n,
+        lx,
+        ly,
+        anchor: flipLeft ? "end" : "start",
+        x1: flipLeft ? lx - estW : lx,
+        x2: flipLeft ? lx : lx + estW
+      };
+    });
+
+    for (let iter = 0; iter < 12; iter++) {
+      for (let i = 0; i < labels.length; i++) {
+        for (let j = i + 1; j < labels.length; j++) {
+          const a = labels[i];
+          const b = labels[j];
+          const horizOverlap = a.x1 < b.x2 + 4 && b.x1 < a.x2 + 4;
+          const vertOverlap = Math.abs(a.ly - b.ly) < 15;
+          if (horizOverlap && vertOverlap) {
+            const push = (15 - Math.abs(a.ly - b.ly)) / 2 + 0.5;
+            if (a.ly <= b.ly) {
+              a.ly -= push;
+              b.ly += push;
+            } else {
+              a.ly += push;
+              b.ly -= push;
+            }
+          }
+        }
+      }
+      labels.forEach(lb => {
+        lb.ly = Math.max(pad.top + 16, Math.min(H - pad.bottom - 6, lb.ly));
+      });
+    }
+
+    // Store tooltip data
+    activeMatrixTooltipData = {
+      xLabel: xAxis.shortLabel,
+      yLabel: yAxis.shortLabel,
+      items: {}
+    };
+    nodes.forEach(n => {
+      const p = n.player;
+      const qMeta = cfg.quads[n.qKey];
+      activeMatrixTooltipData.items[p.name] = {
+        name: p.name,
+        teamId: p.teamId,
+        teamName: p.teamName,
+        standing: p.standing,
+        total: p.total,
+        xText: xAxis.format(n.xv),
+        yText: yAxis.format(n.yv),
+        quadTitle: qMeta.title,
+        archetype: getPlayerArchetype(p).label
+      };
+    });
+
+    // Build SVG grid & axis ticks
+    let gridHtml = "";
+    const tickCount = 5;
+    for (let i = 0; i <= tickCount; i++) {
+      const xv = domX.min + ((domX.max - domX.min) * i) / tickCount;
+      const gx = toX(xv);
+      gridHtml += `<line x1="${gx.toFixed(1)}" y1="${pad.top}" x2="${gx.toFixed(1)}" y2="${H - pad.bottom}" stroke="var(--card-border)" stroke-width="1" stroke-dasharray="2 3" opacity="0.7" />`;
+      gridHtml += `<text x="${gx.toFixed(1)}" y="${H - pad.bottom + 18}" text-anchor="middle" fill="var(--muted-foreground)" font-size="12" class="tabular-nums">${esc(xAxis.tickFormat(xv))}</text>`;
+
+      const yv = domY.min + ((domY.max - domY.min) * i) / tickCount;
+      const gy = toY(yv);
+      gridHtml += `<line x1="${pad.left}" y1="${gy.toFixed(1)}" x2="${W - pad.right}" y2="${gy.toFixed(1)}" stroke="var(--card-border)" stroke-width="1" stroke-dasharray="2 3" opacity="0.7" />`;
+      gridHtml += `<text x="${pad.left - 8}" y="${(gy + 4).toFixed(1)}" text-anchor="end" fill="var(--muted-foreground)" font-size="12" class="tabular-nums">${esc(yAxis.tickFormat(yv))}</text>`;
+    }
+
+    // Subtle quadrant background fills
+    const quadRects = `
+      <rect x="${pad.left}" y="${pad.top}" width="${Math.max(0, rx - pad.left).toFixed(1)}" height="${Math.max(0, ry - pad.top).toFixed(1)}" fill="var(--warning)" opacity="0.06" />
+      <rect x="${rx.toFixed(1)}" y="${pad.top}" width="${Math.max(0, W - pad.right - rx).toFixed(1)}" height="${Math.max(0, ry - pad.top).toFixed(1)}" fill="var(--success)" opacity="0.08" />
+      <rect x="${pad.left}" y="${ry.toFixed(1)}" width="${Math.max(0, rx - pad.left).toFixed(1)}" height="${Math.max(0, H - pad.bottom - ry).toFixed(1)}" fill="var(--error)" opacity="0.06" />
+      <rect x="${rx.toFixed(1)}" y="${ry.toFixed(1)}" width="${Math.max(0, W - pad.right - rx).toFixed(1)}" height="${Math.max(0, H - pad.bottom - ry).toFixed(1)}" fill="var(--chart-2)" opacity="0.05" />
+    `;
+
+    const refLines = `
+      <line x1="${rx.toFixed(1)}" y1="${pad.top}" x2="${rx.toFixed(1)}" y2="${H - pad.bottom}" stroke="var(--muted-foreground)" stroke-width="1.5" stroke-dasharray="6 4" opacity="0.75" />
+      <line x1="${pad.left}" y1="${ry.toFixed(1)}" x2="${W - pad.right}" y2="${ry.toFixed(1)}" stroke="var(--muted-foreground)" stroke-width="1.5" stroke-dasharray="6 4" opacity="0.75" />
+      <text x="${(rx + 4).toFixed(1)}" y="${pad.top - 8}" fill="var(--muted-foreground)" font-size="12" text-anchor="${rx > W - pad.right - 90 ? 'end' : 'start'}">基準 ${esc(xAxis.refLabel)}</text>
+      <text x="${W - pad.right - 4}" y="${(ry - 6).toFixed(1)}" fill="var(--muted-foreground)" font-size="12" text-anchor="end">基準 ${esc(yAxis.refLabel)}</text>
+    `;
+
+    const cornerLabels = `
+      <text x="${pad.left + 8}" y="${pad.top + 18}" fill="var(--muted-foreground)" font-size="12" font-weight="600" opacity="0.88">${esc(cfg.quads.tl.title)}</text>
+      <text x="${W - pad.right - 8}" y="${pad.top + 18}" fill="var(--success)" font-size="12" font-weight="600" text-anchor="end" opacity="0.92">${esc(cfg.quads.tr.title)}</text>
+      <text x="${pad.left + 8}" y="${H - pad.bottom - 10}" fill="var(--error)" font-size="12" font-weight="600" opacity="0.85">${esc(cfg.quads.bl.title)}</text>
+      <text x="${W - pad.right - 8}" y="${H - pad.bottom - 10}" fill="var(--muted-foreground)" font-size="12" font-weight="600" text-anchor="end" opacity="0.88">${esc(cfg.quads.br.title)}</text>
+    `;
+
+    const nodesSvg = labels.map(lb => {
+      const n = lb.node;
+      const p = n.player;
+      const teamActive = state.matrixTeamFilter === "all" || String(p.teamId) === state.matrixTeamFilter;
+      const isHighlighted = state.matrixHighlightPlayer === p.name;
+      const dimmed = (!teamActive) || (state.matrixHighlightPlayer && !isHighlighted);
+      const opacity = dimmed ? "0.22" : "1";
+      const radius = isHighlighted ? 10 : 8;
+      const leaderLine = Math.hypot(lb.lx - n.cx, lb.ly - 4 - n.cy) > 16
+        ? `<line x1="${n.cx.toFixed(1)}" y1="${n.cy.toFixed(1)}" x2="${lb.lx.toFixed(1)}" y2="${(lb.ly - 4).toFixed(1)}" stroke="var(--muted-foreground)" stroke-width="0.9" opacity="0.5" />`
+        : "";
+      return `
+        <g class="matrix-node cursor-pointer" data-matrix-player="${esc(p.name)}" data-open-player="${esc(p.name)}" opacity="${opacity}" style="transition: opacity 0.15s ease;">
+          ${leaderLine}
+          ${isHighlighted ? `<circle cx="${n.cx.toFixed(1)}" cy="${n.cy.toFixed(1)}" r="15" fill="none" stroke="var(--primary)" stroke-width="2.5" opacity="0.85" />` : ""}
+          <circle cx="${n.cx.toFixed(1)}" cy="${n.cy.toFixed(1)}" r="${radius}" fill="${TEAM_COLORS[p.teamId]}" stroke="var(--card)" stroke-width="2" />
+          <text x="${lb.lx.toFixed(1)}" y="${lb.ly.toFixed(1)}" text-anchor="${lb.anchor}" font-size="12" font-weight="${isHighlighted ? '700' : '600'}" fill="var(--foreground)">${esc(p.name)}</text>
+        </g>
+      `;
+    }).join("");
+
+    const axisOptionsHtml = selected => Object.values(MATRIX_AXES).map(ax =>
+      `<option value="${ax.id}" ${ax.id === selected ? "selected" : ""}>${esc(ax.label)}</option>`
+    ).join("");
+
+    const quadOrder = [
+      { key: "tl", pos: "左上" },
+      { key: "tr", pos: "右上" },
+      { key: "bl", pos: "左下" },
+      { key: "br", pos: "右下" }
+    ];
+
+    return `
+      <!-- Preset & Filter Control Bar -->
+      <section class="surface-card p-3.5 sm:p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2.5 text-xs">
+          <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="マトリクス軸プリセット">
+            ${MATRIX_PRESETS.map(pr => {
+              const active = state.matrixPreset === pr.id;
+              return `<button type="button" data-matrix-preset="${pr.id}" class="px-2.5 py-1.5 rounded-md border transition-colors ${active ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] font-semibold' : 'bg-[var(--content)] text-[var(--muted-foreground)] border-[var(--card-border)] hover:text-[var(--foreground)]'}">${esc(pr.label)}</button>`;
+            }).join("")}
+            <button type="button" data-matrix-preset="custom" class="px-2.5 py-1.5 rounded-md border transition-colors ${state.matrixPreset === 'custom' ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] font-semibold' : 'bg-[var(--content)] text-[var(--muted-foreground)] border-[var(--card-border)] hover:text-[var(--foreground)]'}">カスタム軸</button>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="チーム強調表示">
+            ${["all", "1", "2", "3", "4"].map(tid => {
+              const label = tid === "all" ? "全チーム" : `チーム${tid}`;
+              const active = state.matrixTeamFilter === tid;
+              const dot = tid === "all" ? "" : `<span class="w-2 h-2 rounded-full shrink-0" style="background-color:${TEAM_COLORS[Number(tid)]}"></span>`;
+              return `<button type="button" data-matrix-team="${tid}" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border transition-colors ${active ? 'border-[var(--primary)] bg-[var(--secondary)] text-[var(--foreground)] font-semibold' : 'border-[var(--card-border)] bg-[var(--content)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}">${dot}${label}</button>`;
+            }).join("")}
+          </div>
+        </div>
+
+        ${state.matrixPreset === "custom" ? `
+          <div class="flex flex-wrap items-center gap-2.5 pt-2.5 border-t border-[var(--card-border)] text-xs">
+            <label class="flex items-center gap-1.5">
+              <span class="text-[var(--muted-foreground)] font-medium">X軸（横）</span>
+              <select id="matrix-custom-x" class="px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--content)] text-[var(--foreground)]">
+                ${axisOptionsHtml(state.matrixCustomX)}
+              </select>
+            </label>
+            <button type="button" id="matrix-swap-axes" class="px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--content)] text-[var(--foreground)] hover:bg-[var(--secondary)] transition-colors">⇄ 軸を入れ替え</button>
+            <label class="flex items-center gap-1.5">
+              <span class="text-[var(--muted-foreground)] font-medium">Y軸（縦）</span>
+              <select id="matrix-custom-y" class="px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--content)] text-[var(--foreground)]">
+                ${axisOptionsHtml(state.matrixCustomY)}
+              </select>
+            </label>
+          </div>
+        ` : ""}
+      </section>
+
+      <!-- 2D Quadrant Scatter Map -->
+      <section class="surface-card p-4 sm:p-5 space-y-3">
+        <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
+          <div class="space-y-0.5">
+            <h2 class="text-base font-bold">${esc(cfg.title)}</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">${esc(cfg.desc)}</p>
+          </div>
+          ${state.matrixHighlightPlayer ? `
+            <button type="button" id="matrix-clear-highlight" class="text-xs px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--content)] text-[var(--foreground)] hover:bg-[var(--secondary)] self-start shrink-0">
+              ${esc(state.matrixHighlightPlayer)} の強調を解除 ✕
+            </button>
+          ` : `
+            <div class="text-xs text-[var(--muted-foreground)] shrink-0">点ホバーで数値・クリックで詳細</div>
+          `}
+        </div>
+
+        <div class="w-full overflow-x-auto">
+          <svg viewBox="0 0 ${W} ${H}" class="w-full min-w-[580px] h-auto block" role="img" aria-label="${esc(cfg.title)}">
+            ${quadRects}
+            <rect x="${pad.left}" y="${pad.top}" width="${innerW}" height="${innerH}" fill="none" stroke="var(--border)" stroke-width="1" />
+            ${gridHtml}
+            ${refLines}
+            ${cornerLabels}
+            ${nodesSvg}
+            <text x="${(pad.left + innerW / 2).toFixed(1)}" y="${H - 10}" text-anchor="middle" fill="var(--foreground)" font-size="12" font-weight="600">${esc(xAxis.label)} →</text>
+            <text transform="translate(18, ${(pad.top + innerH / 2).toFixed(1)}) rotate(-90)" text-anchor="middle" fill="var(--foreground)" font-size="12" font-weight="600">${esc(yAxis.label)} →</text>
+          </svg>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs pt-2 border-t border-[var(--card-border)]">
+          ${DATA.teams.map(t => `
+            <span class="inline-flex items-center gap-1.5">
+              <span class="w-2.5 h-2.5 rounded-full" style="background-color:${TEAM_COLORS[t.id]}"></span>
+              <span class="font-medium">${esc(t.name)}</span>
+              <span class="text-[var(--muted-foreground)]">(${esc(t.members.join("・"))})</span>
+            </span>
+          `).join("")}
+        </div>
+      </section>
+
+      <!-- 2x2 Quadrant Breakdown Cards -->
+      <section class="space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-base font-bold">4象限ごとの該当選手</h2>
+          <span class="text-xs text-[var(--muted-foreground)]">「◎」でマップ上の位置を強調・選手名クリックで個人詳細</span>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+          ${quadOrder.map(q => {
+            const meta = cfg.quads[q.key];
+            const plist = quadPlayers[q.key].slice().sort((a, b) => a.standing - b.standing);
+            return `
+              <div class="surface-card p-4 space-y-3">
+                <div class="flex items-start justify-between gap-2 pb-2 border-b border-[var(--card-border)]">
+                  <div class="space-y-0.5 min-w-0">
+                    <div class="flex flex-wrap items-center gap-2">
+                      ${renderToneBadge(q.pos, meta.tone)}
+                      <h3 class="font-bold text-sm">${esc(meta.title)}</h3>
+                    </div>
+                    <p class="text-xs text-[var(--muted-foreground)]">${esc(meta.desc)}</p>
+                  </div>
+                  <span class="text-xs font-bold tabular-nums px-2 py-0.5 rounded-full bg-[var(--secondary)] text-[var(--secondary-foreground)] shrink-0">${plist.length}名</span>
+                </div>
+
+                ${plist.length ? `
+                  <div class="flex flex-wrap gap-2">
+                    ${plist.map(p => {
+                      const isPin = state.matrixHighlightPlayer === p.name;
+                      const teamMatch = state.matrixTeamFilter === "all" || String(p.teamId) === state.matrixTeamFilter;
+                      return `
+                        <div class="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs ${isPin ? 'border-[var(--primary)] bg-[var(--secondary)]' : 'border-[var(--card-border)] bg-[var(--content)]'} ${teamMatch ? '' : 'opacity-45'}">
+                          <span class="w-2 h-2 rounded-full shrink-0" style="background-color:${TEAM_COLORS[p.teamId]}"></span>
+                          <button type="button" class="font-bold player-link" data-open-player="${esc(p.name)}">${esc(p.name)}</button>
+                          <span class="tabular-nums text-[var(--muted-foreground)]">${esc(xAxis.format(xAxis.getValue(p)))} / ${esc(yAxis.format(yAxis.getValue(p)))}</span>
+                          <button type="button" data-matrix-pin="${esc(p.name)}" title="マップ上で強調" aria-label="${esc(p.name)}をマップ上で強調"
+                            class="px-1 rounded text-xs ${isPin ? 'text-[var(--primary)] font-bold' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}">${isPin ? "●" : "◎"}</button>
+                        </div>
+                      `;
+                    }).join("")}
+                  </div>
+                ` : `<div class="text-xs text-[var(--muted-foreground)] py-2">該当選手なし</div>`}
+              </div>
+            `;
+          }).join("")}
+        </div>
+      </section>
+
+      <!-- 12-Player Positioning Profile Summary Table -->
+      <section class="surface-card p-4 sm:p-5 space-y-3">
+        <div class="space-y-0.5">
+          <h2 class="text-base font-bold">全12名 立ち位置プロファイル一覧</h2>
+          <p class="text-xs text-[var(--muted-foreground)]">総合成績・前半／後半推移・攻守指標・標準偏差から判定した大会内のプレースタイル分類</p>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs border-collapse min-w-[820px]">
+            <thead>
+              <tr class="border-b border-[var(--border)] text-[var(--muted-foreground)] text-left">
+                <th class="py-2 pr-2 font-medium">位</th>
+                <th class="py-2 pr-3 font-medium">選手名</th>
+                <th class="py-2 pr-3 font-medium">チーム</th>
+                <th class="py-2 pr-3 font-medium">総合タイプ診断</th>
+                <th class="py-2 pr-3 font-medium">現在の象限</th>
+                <th class="py-2 pr-3 font-medium text-right">前半 → 後半</th>
+                <th class="py-2 pr-3 font-medium text-right">トップ / ラス回避</th>
+                <th class="py-2 pr-3 font-medium text-right">荒波度</th>
+                <th class="py-2 font-medium text-right">総合合計点</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-[var(--card-border)]">
+              ${DATA.players.map(p => {
+                const arch = getPlayerArchetype(p);
+                const qKey = playerQuadMap[p.name];
+                const qMeta = cfg.quads[qKey];
+                const isPin = state.matrixHighlightPlayer === p.name;
+                return `
+                  <tr class="hover:bg-[var(--content)] transition-colors ${isPin ? 'bg-[var(--secondary)]' : ''}">
+                    <td class="py-2 pr-2 font-bold tabular-nums">${rankBadge(p.standing)}</td>
+                    <td class="py-2 pr-3 font-bold text-sm">
+                      <button type="button" class="player-link" data-open-player="${esc(p.name)}">${esc(p.name)}</button>
+                    </td>
+                    <td class="py-2 pr-3">${teamBadge(p.teamId, p.teamName)}</td>
+                    <td class="py-2 pr-3">${renderToneBadge(arch.label, arch.tone)}</td>
+                    <td class="py-2 pr-3 text-[var(--muted-foreground)] whitespace-nowrap">${esc(qMeta.title)}</td>
+                    <td class="py-2 pr-3 text-right tabular-nums whitespace-nowrap">
+                      <span class="${scoreClass(p.firstHalfTotal)}">${esc(fmtScore(p.firstHalfTotal))}</span>
+                      <span class="text-[var(--muted-foreground)] mx-1">→</span>
+                      <span class="${scoreClass(p.secondHalfTotal)}">${esc(fmtScore(p.secondHalfTotal))}</span>
+                    </td>
+                    <td class="py-2 pr-3 text-right tabular-nums whitespace-nowrap">${p.topRate.toFixed(1)}% / <span class="${p.avoidLastRate === 100 ? 'score-pos font-bold' : ''}">${p.avoidLastRate.toFixed(1)}%</span></td>
+                    <td class="py-2 pr-3 text-right tabular-nums">±${esc(fmtScoreAvg(p.scoreStdDev, false))}</td>
+                    <td class="py-2 text-right font-bold tabular-nums ${scoreClass(p.total)}">${esc(fmtScore(p.total))}</td>
+                  </tr>
+                `;
+              }).join("")}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    `;
+  }
+
+  function bindMatrixTooltips() {
+    const tooltip = document.getElementById("chart-tooltip");
+    if (!activeMatrixTooltipData || !tooltip) return;
+    document.querySelectorAll(".matrix-node").forEach(el => {
+      el.addEventListener("mousemove", e => {
+        const name = el.dataset.matrixPlayer;
+        const item = activeMatrixTooltipData && activeMatrixTooltipData.items[name];
+        if (!item) return;
+        tooltip.innerHTML = `
+          <div class="flex items-center justify-between gap-3 mb-1.5 pb-1 border-b border-[var(--card-border)]">
+            <span class="inline-flex items-center gap-1.5 font-bold">
+              <span class="w-2 h-2 rounded-full shrink-0" style="background-color:${TEAM_COLORS[item.teamId]}"></span>
+              ${esc(item.name)}
+              <span class="text-[var(--muted-foreground)] font-normal">(${esc(item.teamName)}・${item.standing}位)</span>
+            </span>
+            <span class="font-bold tabular-nums ${scoreClass(item.total)}">${esc(fmtScore(item.total))}</span>
+          </div>
+          <div class="space-y-1 tabular-nums">
+            <div class="flex items-center justify-between gap-4">
+              <span class="text-[var(--muted-foreground)]">${esc(activeMatrixTooltipData.xLabel)}</span>
+              <span class="font-semibold">${esc(item.xText)}</span>
+            </div>
+            <div class="flex items-center justify-between gap-4">
+              <span class="text-[var(--muted-foreground)]">${esc(activeMatrixTooltipData.yLabel)}</span>
+              <span class="font-semibold">${esc(item.yText)}</span>
+            </div>
+            <div class="pt-1 border-t border-[var(--card-border)] text-[var(--muted-foreground)]">
+              象限: <span class="text-[var(--foreground)] font-medium">${esc(item.quadTitle)}</span><br />
+              タイプ: <span class="text-[var(--foreground)] font-medium">${esc(item.archetype)}</span>
+            </div>
+          </div>
+        `;
+        tooltip.classList.remove("hidden");
+        const tw = tooltip.offsetWidth;
+        const th = tooltip.offsetHeight;
+        let left = e.clientX + 14;
+        let top = e.clientY - 12;
+        if (left + tw > window.innerWidth - 12) left = e.clientX - tw - 14;
+        if (top + th > window.innerHeight - 12) top = window.innerHeight - th - 12;
+        if (top < 12) top = 12;
+        tooltip.style.left = left + "px";
+        tooltip.style.top = top + "px";
+      });
+      el.addEventListener("mouseleave", () => {
+        tooltip.classList.add("hidden");
+      });
+    });
   }
 
   // ==================== TAB 3: TEAMS ====================
@@ -1960,18 +2694,21 @@
 
   function render() {
     activeChartConfigs = {};
+    activeMatrixTooltipData = null;
     syncHeaderControls();
     const main = document.getElementById("main-content");
 
     if (state.activeTab === "overview") main.innerHTML = renderOverview();
     else if (state.activeTab === "players") main.innerHTML = renderPlayers();
     else if (state.activeTab === "rankings") main.innerHTML = renderRankings();
+    else if (state.activeTab === "matrix") main.innerHTML = renderMatrix();
     else if (state.activeTab === "teams") main.innerHTML = renderTeams();
     else if (state.activeTab === "matches") main.innerHTML = renderMatches();
     else if (state.activeTab === "analytics") main.innerHTML = renderAnalytics();
 
     bindViewEvents(main);
     bindChartTooltips();
+    bindMatrixTooltips();
     bindPlayerLinks(main);
 
     if (state.modalPlayer) {
@@ -2084,6 +2821,53 @@
         }
       });
     });
+
+    // Positioning Matrix tab events
+    main.querySelectorAll("[data-matrix-preset]").forEach(el => {
+      el.addEventListener("click", () => {
+        state.matrixPreset = el.dataset.matrixPreset;
+        render();
+      });
+    });
+
+    main.querySelectorAll("[data-matrix-team]").forEach(el => {
+      el.addEventListener("click", () => {
+        state.matrixTeamFilter = el.dataset.matrixTeam;
+        render();
+      });
+    });
+
+    const mxSel = main.querySelector("#matrix-custom-x");
+    if (mxSel) mxSel.addEventListener("change", e => { state.matrixCustomX = e.target.value; render(); });
+    const mySel = main.querySelector("#matrix-custom-y");
+    if (mySel) mySel.addEventListener("change", e => { state.matrixCustomY = e.target.value; render(); });
+
+    const mSwap = main.querySelector("#matrix-swap-axes");
+    if (mSwap) {
+      mSwap.addEventListener("click", () => {
+        const tmp = state.matrixCustomX;
+        state.matrixCustomX = state.matrixCustomY;
+        state.matrixCustomY = tmp;
+        render();
+      });
+    }
+
+    main.querySelectorAll("[data-matrix-pin]").forEach(el => {
+      el.addEventListener("click", e => {
+        e.stopPropagation();
+        const name = el.dataset.matrixPin;
+        state.matrixHighlightPlayer = state.matrixHighlightPlayer === name ? null : name;
+        render();
+      });
+    });
+
+    const mClear = main.querySelector("#matrix-clear-highlight");
+    if (mClear) {
+      mClear.addEventListener("click", () => {
+        state.matrixHighlightPlayer = null;
+        render();
+      });
+    }
 
     const mr = main.querySelector("#match-round-filter");
     if (mr) mr.addEventListener("change", e => { state.matchesRoundFilter = e.target.value; render(); });
